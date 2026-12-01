@@ -107,7 +107,8 @@ actor FileScanner {
         .totalFileAllocatedSizeKey,
         .contentTypeKey,
         .isSymbolicLinkKey,
-        .isAliasFileKey
+        .isAliasFileKey,
+        .isVolumeKey
     ]
 
     /// Creates a FileNode from a URL, reporting progress
@@ -124,6 +125,7 @@ actor FileScanner {
         let isPackage = values.isPackage ?? false
         let isSymlink = values.isSymbolicLink ?? false
         let isAlias = values.isAliasFile ?? false
+        let isVolume = values.isVolume ?? false
 
         let size: UInt64
         if usePhysicalSize {
@@ -149,8 +151,12 @@ actor FileScanner {
             _ = counter.incrementFiles()
         }
 
-        // Don't follow symlinks or aliases to avoid infinite loops
-        let shouldDescend = isDirectory && !isSymlink && !isAlias
+        // Don't follow symlinks or aliases to avoid infinite loops.
+        // Don't descend into other mounted volumes (e.g. /System/Volumes/Data,
+        // /Volumes/*, /dev) unless it's the folder being scanned: scanning "/"
+        // would otherwise count the data volume twice, once through its firmlinks
+        // (/Users, /Applications, ...) and once through its mount point.
+        let shouldDescend = isDirectory && !isSymlink && !isAlias && (parent == nil || !isVolume)
 
         return (node, isDirectory, isPackage, shouldDescend)
     }

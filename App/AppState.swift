@@ -255,9 +255,13 @@ class AppState: ObservableObject {
             }
 
             let scannedSize = root.size
-            let totalSize = UInt64(totalCapacity)
-            let freeSize = UInt64(availableCapacity)
-            let otherSize = totalSize - freeSize - scannedSize
+            let totalSize = UInt64(max(totalCapacity, 0))
+            let freeSize = min(UInt64(max(availableCapacity, 0)), totalSize)
+            let usedSize = totalSize - freeSize
+            // The scanned size can exceed the volume's used space (sparse files,
+            // APFS clones, hard links), so clamp at zero: an unsigned subtraction
+            // that goes below zero traps and crashes the app.
+            let otherSize = usedSize > scannedSize ? usedSize - scannedSize : 0
 
             if showOtherSpace && otherSize > 0 {
                 let otherItem = FileNode(
@@ -269,6 +273,7 @@ class AppState: ObservableObject {
                     type: .otherSpace
                 )
                 root.children.append(otherItem)
+                root.size += otherSize
             }
 
             if showFreeSpace && freeSize > 0 {
@@ -281,7 +286,12 @@ class AppState: ObservableObject {
                     type: .freeSpace
                 )
                 root.children.append(freeItem)
+                root.size += freeSize
             }
+
+            // As in the original app, the root's size includes these items and its
+            // children stay sorted by size; the treemap layout relies on both.
+            root.children.sort { $0.size > $1.size }
 
         } catch {
             // Ignore volume info errors
